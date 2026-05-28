@@ -5,6 +5,7 @@ interface PaymentGatewayProps {
   isOpen: boolean;
   onClose: () => void;
   onPaymentSuccess: () => void;
+  scanId: string;
   targetInput: string;
 }
 
@@ -15,6 +16,7 @@ export const PaymentGateway: React.FC<PaymentGatewayProps> = ({
   isOpen,
   onClose,
   onPaymentSuccess,
+  scanId,
   targetInput,
 }) => {
   const [selectedPlan, setSelectedPlan] = useState<PlanType>("deep");
@@ -22,7 +24,7 @@ export const PaymentGateway: React.FC<PaymentGatewayProps> = ({
   const [isProcessing, setIsProcessing] = useState(false);
   const [processingStep, setProcessingStep] = useState("");
 
-  // Stripe Mock Card Inputs
+  // Stripe Card State
   const [cardNumber, setCardNumber] = useState("");
   const [cardExpiry, setCardExpiry] = useState("");
   const [cardCvc, setCardCvc] = useState("");
@@ -48,17 +50,36 @@ export const PaymentGateway: React.FC<PaymentGatewayProps> = ({
       "AUTHORIZATION GRANTED! Initializing Command Center Dashboard..."
     ];
 
+    // Trigger visual loading logs
     steps.forEach((step, index) => {
       setTimeout(() => {
         setProcessingStep(step);
+        
+        // Finalize transaction with a real fetch call to the backend!
         if (index === steps.length - 1) {
-          setTimeout(() => {
-            setIsProcessing(false);
-            onPaymentSuccess();
-            onClose();
-          }, 800);
+          fetch("/api/payment", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ scanId, plan: selectedPlan })
+          })
+            .then(res => {
+              if (!res.ok) throw new Error("API transaction handshake failed.");
+              return res.json();
+            })
+            .then(() => {
+              setIsProcessing(false);
+              onPaymentSuccess();
+              onClose();
+            })
+            .catch(err => {
+              console.error(err);
+              setIsProcessing(false);
+              alert("Payment gateway failed to confirm authorization with Node server.");
+            });
         }
-      }, (index + 1) * 700);
+      }, (index + 1) * 600);
     });
   };
 

@@ -13,6 +13,19 @@ export const Hero: React.FC<HeroProps> = ({ onScrollToScan, onScrollToSample }) 
   const [scans, setScans] = useState(2491024);
 
   useEffect(() => {
+    // Initial fetch from backend stats API
+    fetch("/api/stats")
+      .then(res => {
+        if (!res.ok) throw new Error("Could not sync counters.");
+        return res.json();
+      })
+      .then((data: { records: number; breaches: number; scans: number }) => {
+        setRecords(data.records);
+        setBreaches(data.breaches);
+        setScans(data.scans);
+      })
+      .catch(err => console.error("Telemetry statistics synch error:", err));
+
     // Tick up the records slightly every second to simulate a live database stream
     const interval = setInterval(() => {
       setRecords(prev => prev + Math.floor(Math.random() * 7) + 1);

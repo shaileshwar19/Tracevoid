@@ -10,10 +10,11 @@ import Pricing from "./components/Pricing";
 import LegalFooter from "./components/LegalFooter";
 
 export const App: React.FC = () => {
-  // Access and input tracking
+  // Access and backend trace tracking
   const [hasAccess, setHasAccess] = useState(false);
   const [showDashboard, setShowDashboard] = useState(false);
-  const [targetInput, setTargetInput] = useState("victim@example.com");
+  const [targetInput, setTargetInput] = useState("");
+  const [activeScanId, setActiveScanId] = useState<string | null>(null);
   
   // Payment modal control
   const [paymentOpen, setPaymentOpen] = useState(false);
@@ -26,15 +27,34 @@ export const App: React.FC = () => {
     }
   };
 
-  const triggerPaymentFlow = (inputVal: string) => {
-    setTargetInput(inputVal || "victim@example.com");
+  // Captured scan trigger from the terminal module
+  const handleScanRegistered = (scanId: string, inputVal: string) => {
+    setActiveScanId(scanId);
+    setTargetInput(inputVal);
     setPaymentOpen(true);
   };
 
   const handleSelectPlan = (plan: "basic" | "deep" | "continuous") => {
-    // Open payment gateway with default preset
+    // Open scanner coordinates or payment portal directly
     setTargetInput(plan === "basic" ? "Basic Diagnostics Plan" : plan === "deep" ? "Deep Intelligence Token" : "Continuous Monitoring Guard");
-    setPaymentOpen(true);
+    
+    // Simulate direct backend scan registration for instant pricing checkouts
+    fetch("/api/scan", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ type: "email", query: `checkout-${plan}@tracevoid.net` })
+    })
+      .then(res => res.json())
+      .then((data: { scanId: string }) => {
+        setActiveScanId(data.scanId);
+        setPaymentOpen(true);
+      })
+      .catch(err => {
+        console.error("Pricing checkouts registration error:", err);
+        setPaymentOpen(true);
+      });
   };
 
   const handlePaymentSuccess = () => {
@@ -56,25 +76,25 @@ export const App: React.FC = () => {
         onScrollToPricing={() => scrollToId("pricing")}
         onScrollToFeatures={() => scrollToId("features")}
         onOpenDashboard={() => {
-          if (hasAccess) {
+          if (hasAccess && activeScanId) {
             setShowDashboard(true);
             window.scrollTo({ top: 0, behavior: "smooth" });
           } else {
-            setTargetInput("Manual Vault Entrance Query");
-            setPaymentOpen(true);
+            // Trigger quick scanner route
+            scrollToId("live-scan");
           }
         }}
         hasAccess={hasAccess}
       />
 
       {/* 3. Main Dynamic Panels */}
-      {showDashboard && hasAccess ? (
+      {showDashboard && hasAccess && activeScanId ? (
         
-        /* Premium Command Center Dashboard View */
+        /* Premium Google Stitch Command Dashboard View */
         <div className="pt-24 min-h-screen">
           <Dashboard
             onClose={() => setShowDashboard(false)}
-            targetInput={targetInput}
+            scanId={activeScanId}
           />
         </div>
 
@@ -89,8 +109,10 @@ export const App: React.FC = () => {
             onScrollToSample={() => scrollToId("live-scan")}
           />
 
-          {/* Interactive Radar Scanning Terminal */}
-          <LiveScanner onTriggerPayment={triggerPaymentFlow} />
+          {/* Interactive Radar Scanning Terminal with real backend events */}
+          <div id="live-scan">
+            <LiveScanner onScanRegistered={handleScanRegistered} />
+          </div>
 
           {/* Core Feature Showcase */}
           <FeatureGrid />
@@ -106,12 +128,15 @@ export const App: React.FC = () => {
       )}
 
       {/* 4. Stripe & Razorpay simulated clearing gateway overlay */}
-      <PaymentGateway
-        isOpen={paymentOpen}
-        onClose={() => setPaymentOpen(false)}
-        onPaymentSuccess={handlePaymentSuccess}
-        targetInput={targetInput}
-      />
+      {activeScanId && (
+        <PaymentGateway
+          isOpen={paymentOpen}
+          onClose={() => setPaymentOpen(false)}
+          onPaymentSuccess={handlePaymentSuccess}
+          scanId={activeScanId}
+          targetInput={targetInput}
+        />
+      )}
 
     </div>
   );

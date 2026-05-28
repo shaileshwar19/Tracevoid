@@ -3,15 +3,16 @@ import { ShieldAlert, Cpu, Search, Loader2, Lock, ArrowRight } from "lucide-reac
 import { SCANNER_LOGS, MOCK_BREACHES } from "../data/mockData";
 
 interface LiveScannerProps {
-  onTriggerPayment: (targetInput: string) => void;
+  onScanRegistered: (scanId: string, query: string) => void;
 }
 
 type TabType = "email" | "username" | "phone";
 
-export const LiveScanner: React.FC<LiveScannerProps> = ({ onTriggerPayment }) => {
+export const LiveScanner: React.FC<LiveScannerProps> = ({ onScanRegistered }) => {
   const [activeTab, setActiveTab] = useState<TabType>("email");
   const [inputValue, setInputValue] = useState("");
   const [scanState, setScanState] = useState<"idle" | "scanning" | "completed">("idle");
+  const [activeScanId, setActiveScanId] = useState<string | null>(null);
   
   // Terminal log emulation
   const [visibleLogs, setVisibleLogs] = useState<typeof SCANNER_LOGS>([]);
@@ -50,6 +51,7 @@ export const LiveScanner: React.FC<LiveScannerProps> = ({ onTriggerPayment }) =>
       setScanState("idle");
       setVisibleLogs([]);
       setScanProgress(0);
+      setActiveScanId(null);
     }
   };
 
@@ -63,30 +65,49 @@ export const LiveScanner: React.FC<LiveScannerProps> = ({ onTriggerPayment }) =>
       return;
     }
 
-    // Initialize scan states
-    setScanState("scanning");
-    setVisibleLogs([]);
-    setScanProgress(0);
+    // Trigger API call to backend to register the scan first!
+    fetch("/api/scan", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ type: activeTab, query: inputValue })
+    })
+      .then(res => {
+        if (!res.ok) throw new Error("Threat intelligence API handshake failed.");
+        return res.json();
+      })
+      .then((data: { scanId: string }) => {
+        setActiveScanId(data.scanId);
+        
+        // Trigger visual logging sequence
+        setScanState("scanning");
+        setVisibleLogs([]);
+        setScanProgress(0);
 
-    // Dynamic logging pipeline
-    SCANNER_LOGS.forEach((log, index) => {
-      setTimeout(() => {
-        setVisibleLogs(prev => [...prev, log]);
-        setScanProgress(Math.floor(((index + 1) / SCANNER_LOGS.length) * 100));
-
-        // Auto-scroll terminal
-        if (terminalEndRef.current) {
-          terminalEndRef.current.scrollIntoView({ behavior: "smooth" });
-        }
-
-        // Finalize scan state
-        if (index === SCANNER_LOGS.length - 1) {
+        SCANNER_LOGS.forEach((log, index) => {
           setTimeout(() => {
-            setScanState("completed");
-          }, 600);
-        }
-      }, log.delay);
-    });
+            setVisibleLogs(prev => [...prev, log]);
+            setScanProgress(Math.floor(((index + 1) / SCANNER_LOGS.length) * 100));
+
+            // Auto-scroll terminal
+            if (terminalEndRef.current) {
+              terminalEndRef.current.scrollIntoView({ behavior: "smooth" });
+            }
+
+            // Finalize scan state
+            if (index === SCANNER_LOGS.length - 1) {
+              setTimeout(() => {
+                setScanState("completed");
+              }, 600);
+            }
+          }, log.delay);
+        });
+      })
+      .catch(err => {
+        console.error(err);
+        setInputError("Failed to communicate with intelligence node server.");
+      });
   };
 
   return (
@@ -201,7 +222,7 @@ export const LiveScanner: React.FC<LiveScannerProps> = ({ onTriggerPayment }) =>
               <div ref={terminalEndRef} />
             </div>
 
-            {/* Radar scanner sweep visual & Progress Bar */}
+            {/* Progress Bar */}
             <div className="flex items-center gap-4">
               <div className="flex-1 bg-white/5 h-2.5 rounded-full overflow-hidden border border-white/5 relative">
                 <div
@@ -269,7 +290,7 @@ export const LiveScanner: React.FC<LiveScannerProps> = ({ onTriggerPayment }) =>
                   </p>
 
                   <button
-                    onClick={() => onTriggerPayment(inputValue)}
+                    onClick={() => activeScanId && onScanRegistered(activeScanId, inputValue)}
                     className="liquid-glass border border-cyber-cyan/40 bg-cyber-cyan/5 hover:bg-cyber-cyan/10 hover:border-cyber-cyan px-6 py-2.5 rounded-full text-white text-[11px] font-display uppercase tracking-widest flex items-center gap-2 hover:scale-105 active:scale-95 transition-all duration-300 shadow-[0_0_20px_rgba(0,245,255,0.15)]"
                   >
                     Authorize Intel Access
